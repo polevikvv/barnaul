@@ -2,7 +2,12 @@ var P=window.PLACES,CFG=window.CFG||{},KEY=CFG.DGIS_KEY,$=function(s){return doc
 function ld(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}
 var LL=ld("ll",{});P.forEach(function(p){if(!p.ll&&LL[p.id])p.ll=LL[p.id]});
-var S={st:[{s:"start"}],fav:ld("fav",{}),stamp:ld("stamp",{}),mine:ld("mine",[]),q:"",cat:"Все",sel:"dem",rt:"ready",sw:0,add:[],th:"auto"};
+var SB=(CFG.SUPABASE_URL&&window.supabase)?supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY):null;
+var S={st:[{s:"start"}],user:ld("user",null),am:"in",fav:{},stamp:{},mine:[],q:"",cat:"Все",sel:"dem",rt:"ready",sw:0,add:[],th:"auto"};
+function dk(){return"d:"+(S.user?S.user.email:"guest")}
+function setData(d){S.fav=d.fav||{};S.stamp=d.stamp||{};S.mine=d.mine||[]}
+function persist(){var d={fav:S.fav,stamp:S.stamp,mine:S.mine};sv(dk(),d);if(SB&&S.user)SB.from("user_data").upsert({id:S.user.id,data:d}).then(function(){})}
+setData(ld(dk(),{}));
 var CATS=["Все","Площади","Архитектура","Музеи","Парки","Храмы","Памятники","Детям"];
 var R=[{id:"r1",n:"Демидовский квартал",h:"1,5 ч",s:["dem","gor","kray","mir"]},{id:"r2",n:"От шпиля до музеев",h:"2 ч",s:["spire","nik","city","art"]},{id:"r3",n:"С детьми",h:"3 ч",s:["kak","zoo","emer"]},{id:"r4",n:"Проспект Ленина",h:"1 ч",s:["dus","gub","red","mal"]},{id:"r5",n:"К Оби",h:"1,5 ч",s:["sv","nab","park"]}];
 var MENU=[["Главная","home"],["Места","places"],["Карта","map"],["Маршруты","routes"],["Избранное","fav"],["Профиль","profile"],["Настройки","settings"]];
@@ -11,7 +16,7 @@ var fm=function(n){return String(n).replace(".",",")};
 var esc=function(s){return s.replace(/&/g,"&amp;").replace(/"/g,"&quot;").replace(/</g,"&lt;")};
 function km(a,b){var r=Math.PI/180,x=(b[1]-a[1])*r*Math.cos((a[0]+b[0])*r/2),y=(b[0]-a[0])*r;return Math.sqrt(x*x+y*y)*6371}
 function rkm(r){var t=0,i;for(i=0;i<r.s.length;i++){if(!pl(r.s[i]).ll)return"";if(i)t+=km(pl(r.s[i-1]).ll,pl(r.s[i]).ll)}return " · ~"+fm(t.toFixed(1))+" км по прямой"}
-function pic(p,c,s){return p.img&&CFG.PHOTOS!==false?'<div class="ph has '+c+'" style="'+(s||"")+'"><img src="'+p.img+'" alt="'+esc(p.n)+'" loading="lazy"></div>':ph(c,s)}
+function pic(p,c,s){return p.img&&CFG.PHOTOS!==false?'<div class="ph has '+c+'" style="'+(s||"")+'"><img src="'+p.img+'" alt="'+esc(p.n)+'" loading="lazy" onerror="this.parentNode.classList.remove(\'has\');this.parentNode.textContent=\'Фото\'"></div>':ph(c,s)}
 function ph(c,s){return '<div class="ph '+c+'" style="'+(s||"")+'">Фото</div>'}
 function bk(){return '<button class="sq" data-a="back" aria-label="Назад">←</button>'}
 function hd(t,r){return '<div class="top"><div style="display:flex;gap:12px;align-items:center">'+bk()+'<h3 style="font-size:17px">'+t+'</h3></div>'+(r||"")+'</div>'}
@@ -34,14 +39,22 @@ routes:function(){var a=S.rt=="ready"?R:S.mine;return '<h1 style="font-size:44px
 route:function(v){var r=R.concat(S.mine).filter(function(x){return x.id==v.i})[0];return hd(r.n)+'<div class="mut" style="margin:-6px 0 14px">'+r.h+' · '+r.s.length+' остановки'+rkm(r)+'</div>'+r.s.map(function(x,i){return '<div style="display:flex;gap:12px;position:relative;padding-bottom:12px"><div style="width:30px;flex:none;text-align:center"><span class="blk" style="display:grid;place-items:center;width:30px;height:30px;border-radius:50%;font-weight:700">'+(i+1)+'</span>'+(i<r.s.length-1?'<div style="position:absolute;left:14px;top:34px;bottom:0;border-left:2px dashed var(--ink)"></div>':"")+'</div><div style="flex:1">'+item(pl(x),false)+'</div></div>'}).join("")+'<button class="blk wide" style="height:48px" data-a="go" data-s="map">Показать на карте</button>'},
 swipe:function(){var p=P[S.sw];if(!p)return hd("Ваш маршрут")+'<p class="mut" style="margin-bottom:12px">Выбрано мест: '+S.add.length+'</p>'+(S.add.length?S.add.map(function(i){return item(pl(i),false)}).join("")+'<button class="blk wide" style="height:48px" data-a="saveR">Сохранить маршрут</button>':'<p>Вы ничего не добавили.</p><button class="wide" style="margin-top:12px" data-a="again">Начать заново</button>');return hd("Свайп-подбор")+'<p class="mut" style="margin:-6px 0 14px">Выбирайте, что добавить в маршрут. '+(S.sw+1)+' из '+P.length+'</p><div class="swipe">'+pic(p,"","height:260px")+'<div style="padding:14px"><h3 style="font-size:18px">'+p.n+'</h3><div class="mut">'+p.c+' · '+p.addr+'</div></div></div><div class="g2" style="margin-top:14px"><button data-a="skip">Пропустить</button><button class="blk" data-a="take">В маршрут</button></div>'},
 fav:function(){var f=P.filter(function(p){return S.fav[p.id]});return '<h1 style="font-size:40px;margin-bottom:12px">Избранное</h1>'+(f.length?f.map(function(p){return item(p)}).join(""):'<p class="mut">Пока пусто. Нажмите «Сохранить» у места.</p>')},
-profile:function(){var n=Object.keys(S.stamp).length;return '<div class="card" style="padding:16px"><div class="over">ПАСПОРТ ПУТЕШЕСТВЕННИКА</div><div style="display:flex;gap:12px;align-items:center;margin-top:8px">'+ph("","width:52px;height:52px;border-radius:50%")+'<div><h1 style="font-size:28px">Гость</h1><div class="mut">Штампов: '+n+' из '+P.length+'</div></div></div><div class="stamps">'+P.slice(0,9).map(function(p){return '<div class="stp'+(S.stamp[p.id]?" on":"")+'">'+(S.stamp[p.id]?p.n:"?")+'</div>'}).join("")+'</div><p class="mut" style="text-align:center">Ставьте штампы в карточках мест</p></div><div class="tg" data-a="go" data-s="settings" style="cursor:pointer"><b>Настройки</b><span>→</span></div>'},
+profile:function(){var n=Object.keys(S.stamp).length;return '<div class="card" style="padding:16px"><div class="over">ПАСПОРТ ПУТЕШЕСТВЕННИКА</div><div style="display:flex;gap:12px;align-items:center;margin-top:8px">'+ph("","width:52px;height:52px;border-radius:50%")+'<div><h1 style="font-size:28px">Гость</h1><div class="mut">Штампов: '+n+' из '+P.length+'</div></div></div><div class="stamps">'+P.slice(0,9).map(function(p){return '<div class="stp'+(S.stamp[p.id]?" on":"")+'">'+(S.stamp[p.id]?p.n:"?")+'</div>'}).join("")+'</div><p class="mut" style="text-align:center">Ставьте штампы в карточках мест</p></div>'+(S.user?'<div class="card"><h3>'+esc(S.user.name)+'</h3><div class="mut">'+esc(S.user.email)+'</div><div class="mut" style="margin-top:6px">Избранное: '+Object.keys(S.fav).length+' · Маршрутов: '+S.mine.length+'</div></div><button class="wide" data-a="logout">Выйти</button>':'<button class="blk wide" style="height:48px;margin:6px 0 12px" data-a="go" data-s="auth">Войти / Регистрация</button>')+'<div class="tg" data-a="go" data-s="settings" style="cursor:pointer"><b>Настройки</b><span>→</span></div>'},
+auth:function(){var r=S.am=="reg";return hd(r?"Регистрация":"Вход")+seg([["in","Вход"],["reg","Регистрация"]],S.am,"am")+(r?'<input id="nm" class="inp" placeholder="Имя" autocomplete="name" aria-label="Имя">':'')+'<input id="em" class="inp" type="email" placeholder="Email" autocomplete="email" aria-label="Email"><input id="pw" class="inp" type="password" placeholder="Пароль (от 6 символов)" autocomplete="'+(r?"new-password":"current-password")+'" aria-label="Пароль"><p id="err" class="mut" style="color:#b3261e;min-height:18px" role="alert"></p><button class="blk wide" style="height:48px" data-a="submit">'+(r?"Создать аккаунт":"Войти")+'</button><p class="mut" style="margin-top:12px">'+(SB?"Аккаунт хранится на сервере Supabase, избранное и штампы синхронизируются.":"Демо-режим: аккаунт и данные хранятся только в этом браузере. Для настоящих аккаунтов подключите Supabase (см. README).")+'</p>'},
 settings:function(){return hd("Настройки")+'<div class="over" style="margin-bottom:6px">Тема</div>'+seg([["auto","Авто"],["light","Светлая"],["dark","Тёмная"]],S.th,"th")+'<p class="mut">Карта: '+(KEY?"ключ 2ГИС подключён":"ключ 2ГИС не задан, используется OpenStreetMap")+'</p><button class="wide" style="margin-top:18px" data-a="clear">Очистить избранное, штампы и маршруты</button>'}
 };
+function err(m){var e=$("#err");if(e)e.textContent=m}
+function hash(s){if(window.crypto&&crypto.subtle)return crypto.subtle.digest("SHA-256",new TextEncoder().encode("bg:"+s)).then(function(b){return Array.from(new Uint8Array(b)).map(function(x){return("0"+x.toString(16)).slice(-2)}).join("")});var h=5381,i;for(i=0;i<s.length;i++)h=(h*33)^s.charCodeAt(i);return Promise.resolve(String(h>>>0))}
+function login(u){S.user=u;sv("user",u);setData(ld(dk(),{}));var done=function(){S.st=[{s:"profile"}];render()};if(!SB)return done();SB.from("user_data").select("data").eq("id",u.id).maybeSingle().then(function(r){if(r.data&&r.data.data)setData(r.data.data);persist();done()})}
+function submit(){var em=($("#em").value||"").trim().toLowerCase(),pw=$("#pw").value,nm=$("#nm")?$("#nm").value.trim():"",reg=S.am=="reg";
+if(!/^\S+@\S+\.\S+$/.test(em))return err("Введите корректный email");if(pw.length<6)return err("Пароль не короче 6 символов");if(reg&&!nm)return err("Введите имя");
+if(SB){(reg?SB.auth.signUp({email:em,password:pw,options:{data:{name:nm}}}):SB.auth.signInWithPassword({email:em,password:pw})).then(function(r){if(r.error)return err(r.error.message);if(!r.data.session)return err("Подтвердите email по письму, затем войдите");var u=r.data.user;login({id:u.id,email:em,name:(u.user_metadata&&u.user_metadata.name)||nm||em})});return}
+var A=ld("acc",{});hash(em+pw).then(function(h){if(reg){if(A[em])return err("Этот email уже зарегистрирован");A[em]={name:nm,h:h};sv("acc",A);login({id:em,email:em,name:nm})}else{if(!A[em]||A[em].h!=h)return err("Неверный email или пароль");login({id:em,email:em,name:A[em].name})}})}
 var M=null;
 function pick(id){S.sel=id;var e=$("#mc");if(e)e.innerHTML=mcard()}
 function initMap(){var el=$("#map");if(!el)return;M=null;var c=P.filter(function(p){return p.ll&&(S.cat=="Все"||p.c==S.cat)});
 if(KEY&&window.mapgl){var s=pl(S.sel);M=new mapgl.Map("map",{center:s&&s.ll?[s.ll[1],s.ll[0]]:[83.7765,53.348],zoom:s&&s.ll?15:12,key:KEY});c.forEach(function(p){new mapgl.Marker(M,{coordinates:[p.ll[1],p.ll[0]]}).on("click",function(){pick(p.id)})})}
-else if(window.L){var q=pl(S.sel);M=L.map("map").setView(q&&q.ll?q.ll:[53.348,83.7765],q&&q.ll?15:12);M.attributionControl.setPrefix(false);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(M);c.forEach(function(p){L.marker(p.ll).addTo(M).on("click",function(){pick(p.id)})})}
+else if(window.L){var q=pl(S.sel);M=L.map("map").setView(q&&q.ll?q.ll:[53.348,83.7765],q&&q.ll?15:12);L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(M);c.forEach(function(p){L.marker(p.ll).addTo(M).on("click",function(){pick(p.id)})})}
 else el.innerHTML='<p class="mut" style="padding:20px">Карта не загрузилась: проверьте интернет.</p>'}
 function geoOne(p){var q=encodeURIComponent("Барнаул, "+p.addr),b="https://catalog.api.2gis.com/3.0/items",u=[b+"/geocode?q="+q+"&fields=items.point&key="+KEY,b+"?q="+encodeURIComponent("Барнаул "+p.n)+"&fields=items.point&key="+KEY];
 return u.reduce(function(pr,url){return pr.then(function(r){if(r)return r;return fetch(url).then(function(x){return x.json()}).then(function(j){var it=j.result&&j.result.items&&j.result.items.filter(function(i){return i.point})[0];return it?[it.point.lat,it.point.lon]:null}).catch(function(){return null})})},Promise.resolve(null))}
@@ -54,21 +67,24 @@ if(v.s=="map")setTimeout(initMap,0)}
 function apply(){var d=document.documentElement;S.th=="auto"?d.removeAttribute("data-theme"):d.setAttribute("data-theme",S.th)}
 $("#mb").onclick=function(){$("#ov").classList.add("on")};
 document.addEventListener("click",function(e){var el=e.target.closest("[data-a]");if(!el)return;var a=el.dataset.a,i=el.dataset.i,s=el.dataset.s;
-if(a=="go"){S.st.push({s:s,i:i})}
+if(a=="go"){if(s=="auth")S.am="in";S.st.push({s:s,i:i})}
 else if(a=="reset"){S.st=[{s:s,i:i}];$("#ov").classList.remove("on");if(s=="places"){S.cat="Все";S.q=""}}
 else if(a=="close"){$("#ov").classList.remove("on");return}
 else if(a=="back"){if(S.st.length>1)S.st.pop()}
-else if(a=="fav"){S.fav[i]?delete S.fav[i]:S.fav[i]=1;sv("fav",S.fav)}
-else if(a=="stamp"){S.stamp[i]=1;sv("stamp",S.stamp)}
+else if(a=="fav"){S.fav[i]?delete S.fav[i]:S.fav[i]=1;persist()}
+else if(a=="stamp"){S.stamp[i]=1;persist()}
 else if(a=="cat"){S.cat=i;if(S.st[S.st.length-1].s=="map"){render();return}}
 else if(a=="cat2"){S.cat=i;S.q="";S.st.push({s:"places"})}
 else if(a=="onmap"){S.sel=i;S.st.push({s:"map"})}
 else if(a=="rt")S.rt=i;
+else if(a=="am"){S.am=i}
+else if(a=="submit"){submit();return}
+else if(a=="logout"){S.user=null;sv("user",null);setData(ld(dk(),{}))}
 else if(a=="th"){S.th=i;apply()}
 else if(a=="skip")S.sw++;
 else if(a=="take"){S.add.push(P[S.sw].id);S.sw++}
 else if(a=="again"){S.sw=0;S.add=[]}
-else if(a=="saveR"){var id="m"+(S.mine.length+1);S.mine.push({id:id,n:"Мой маршрут "+(S.mine.length+1),h:S.add.length+" мест",s:S.add.slice()});sv("mine",S.mine);S.add=[];S.sw=0;S.rt="mine";S.st=[{s:"routes"}]}
-else if(a=="clear"){S.fav={};S.stamp={};S.mine=[];sv("fav",{});sv("stamp",{});sv("mine",[])}
+else if(a=="saveR"){var id="m"+(S.mine.length+1);S.mine.push({id:id,n:"Мой маршрут "+(S.mine.length+1),h:S.add.length+" мест",s:S.add.slice()});persist();S.add=[];S.sw=0;S.rt="mine";S.st=[{s:"routes"}]}
+else if(a=="clear"){S.fav={};S.stamp={};S.mine=[];persist()}
 render()});
 render();geoAll();
